@@ -1,21 +1,19 @@
 //
 //  MediaPreviewView.swift
-//  MLXChatExample
+//  LocalAIChat
 //
 
 import AVFoundation
 import AVKit
 import SwiftUI
 
-/// A view that displays a horizontal scrollable list of media previews (images and videos).
+/// Horizontal scrollable list of attached media previews. Blooms once on attach/remove.
 struct MediaPreviewsView: View {
-    /// The media selection containing arrays of image and video URLs
     let mediaSelection: MediaSelection
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 8) {
-                // Display image previews
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Spacing.sm) {
                 ForEach(mediaSelection.images, id: \.self) { imageURL in
                     MediaPreviewView(
                         mediaURL: imageURL,
@@ -24,9 +22,8 @@ struct MediaPreviewsView: View {
                             mediaSelection.images.removeAll(where: { $0 == imageURL })
                         }
                     )
+                    .transition(.scale.combined(with: .opacity))
                 }
-
-                // Display video previews
                 ForEach(mediaSelection.videos, id: \.self) { videoURL in
                     MediaPreviewView(
                         mediaURL: videoURL,
@@ -35,76 +32,97 @@ struct MediaPreviewsView: View {
                             mediaSelection.videos.removeAll(where: { $0 == videoURL })
                         }
                     )
+                    .transition(.scale.combined(with: .opacity))
                 }
             }
-            .padding(.horizontal)
+            .padding(.horizontal, Spacing.md)
         }
-        .padding(.top)
+        .padding(.top, Spacing.sm)
+        .celebrate(on: totalCount, color: .neon)
+        .hapticImpact(trigger: totalCount)
+    }
+
+    private var totalCount: Int {
+        mediaSelection.images.count + mediaSelection.videos.count
     }
 }
 
-/// A view that displays a single media item (image or video) with a remove button.
+/// A single attached media item with a glass remove button overlay.
 struct MediaPreviewView: View {
-    /// URL of the media file to display
     let mediaURL: URL
-    /// Type of media (image or video)
     let type: MediaPreviewType
-    /// Callback to handle removal of the media item
     let onRemove: () -> Void
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
             switch type {
             case .image:
-                // Display image with loading placeholder
                 AsyncImage(url: mediaURL) { image in
                     image
                         .resizable()
                         .scaledToFit()
                         .frame(height: 100)
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .clipShape(.rect(cornerRadius: Radius.md, style: .continuous))
                 } placeholder: {
                     ProgressView()
                         .frame(width: 150, height: 100)
                 }
             case .video:
-                // Display video player
                 VideoPlayer(player: AVPlayer(url: mediaURL))
                     .frame(width: 150, height: 100)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .clipShape(.rect(cornerRadius: Radius.md, style: .continuous))
             }
 
             RemoveButton(action: onRemove)
         }
+        .softShadow(radius: 8, y: 3, opacity: 0.18)
+        .hoverLift(scale: 1.04, glowOnHover: true)
     }
 }
 
-/// A button for removing media items from the preview.
+/// Remove button — small glass capsule with an xmark. Hovers red on macOS to
+/// preview the destructive action.
 struct RemoveButton: View {
-    /// Action to perform when the remove button is tapped
     let action: () -> Void
+
+    @State private var isHovered = false
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: "xmark.circle.fill")
-                .foregroundStyle(.secondary)
-                .imageScale(.large)
+            Image(systemName: "xmark")
+                .font(.caption.weight(.bold))
+                .foregroundStyle(.white)
+                .frame(width: 22, height: 22)
+                .background(
+                    Circle().fill(
+                        isHovered
+                            ? Color.stateError.opacity(0.85)
+                            : Color.black.opacity(0.65))
+                )
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5))
+                .glow(
+                    isHovered ? .stateError : .clear,
+                    radius: 6,
+                    intensity: isHovered ? 0.6 : 0)
+                .animation(.snappy, value: isHovered)
         }
-        .buttonStyle(.plain)
-        .padding(4)
+        .buttonStyle(PressablePlainStyle())
+        #if os(macOS)
+        .onHover { isHovered = $0 }
+        #endif
+        .padding(6)
     }
 }
 
 extension MediaPreviewView {
-    /// Defines the type of media that can be displayed in the preview
     enum MediaPreviewType {
-        /// An image file
         case image
-        /// A video file
         case video
     }
 }
 
 #Preview("Remove Button") {
     RemoveButton {}
+        .padding()
+        .background(Color.gray)
 }

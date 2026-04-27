@@ -57,8 +57,10 @@ struct ParsedAssistantContent {
     }
 }
 
-/// Collapsible disclosure block that shows the model's chain-of-thought.
-/// Starts collapsed by default; the user clicks to peek at the reasoning.
+/// Soft, tinted disclosure block for the model's chain-of-thought.
+/// Variable-color icon while reasoning; blooms green when complete.
+/// Uses `.animation(_:value: isExpanded)` (not `.animation` over the whole view)
+/// so streamed chunks arriving inside `thinking` do not animate the container's height.
 struct ThinkingBlockView: View {
     let thinking: String
     let isComplete: Bool
@@ -66,30 +68,70 @@ struct ThinkingBlockView: View {
     @State private var isExpanded: Bool = false
 
     var body: some View {
-        DisclosureGroup(isExpanded: $isExpanded) {
-            Text(thinking)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 4)
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: isComplete ? "brain" : "ellipsis.circle")
-                    .foregroundStyle(.tint)
-                Text(isComplete ? "Thoughts" : "Thinking…")
+        VStack(alignment: .leading, spacing: Spacing.xs) {
+            header
+            if isExpanded {
+                Text(thinking)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.inkMuted)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, Spacing.xs)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .top)),
+                        removal: .opacity
+                    ))
             }
         }
-        .padding(10)
-        .background(.quaternary.opacity(0.4), in: .rect(cornerRadius: 10))
+        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .background(
+            (isComplete ? Color.stateOK : Color.neon).opacity(0.08),
+            in: .rect(cornerRadius: Radius.md, style: .continuous)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: Radius.md, style: .continuous)
+                .strokeBorder(
+                    (isComplete ? Color.stateOK : Color.neon).opacity(0.30),
+                    lineWidth: 1)
+        )
+        .glow(.neon, radius: 6, intensity: isComplete ? 0 : 0.30, pulses: !isComplete)
+        .animation(.smooth, value: isComplete)
+        .animation(.springEntrance, value: isExpanded)
+        .celebrate(on: isComplete, color: .stateOK)
+        .hapticSelection(trigger: isExpanded)
+    }
+
+    private var header: some View {
+        Button {
+            isExpanded.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: isComplete ? "sparkles" : "brain")
+                    .font(.callout)
+                    .foregroundStyle(.tint)
+                    .variableColorActive(!isComplete)
+                    .bouncy(on: isComplete)
+                Text(isComplete ? "Thoughts" : "Thinking…")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.ink)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.inkMuted)
+                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                    .animation(.morph, value: isExpanded)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
 #Preview("Thinking in progress") {
     ThinkingBlockView(thinking: "Hmm, the user is asking about…", isComplete: false)
         .padding()
+        .frame(width: 480)
 }
 
 #Preview("Thinking complete") {
@@ -98,4 +140,5 @@ struct ThinkingBlockView: View {
         isComplete: true
     )
     .padding()
+    .frame(width: 480)
 }
